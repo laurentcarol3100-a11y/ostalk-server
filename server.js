@@ -124,6 +124,16 @@ wss.on('connection', (ws) => {
       broadcast(ws.unitCode, ws.channel, { type: 'member-talking', id, name: ws.userName, talking: false }, id);
     }
 
+    else if (msg.type === 'audio-chunk') {
+      if (!ws.unitCode) return;
+      broadcast(ws.unitCode, msg.channel || ws.channel, {
+        type: 'audio-chunk',
+        data: msg.data,
+        fromId: id,
+        fromName: ws.userName
+      }, id);
+    }
+
     else if (msg.type === 'priority-start') {
       if (!ws.unitCode) return;
       const unit = units[ws.unitCode];
