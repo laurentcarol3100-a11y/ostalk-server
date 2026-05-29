@@ -72,11 +72,12 @@ wss.on('connection', (ws) => {
     try { msg = JSON.parse(raw); } catch { return; }
 
     if (msg.type === 'join-unit') {
-      const { unitName, unitCode, userName } = msg;
+      const { unitName, unitCode, userName, channel } = msg;
       if (!units[unitCode]) units[unitCode] = { name: unitName, code: unitCode, members: [] };
       ws.unitCode = unitCode;
       ws.userName = userName;
-      units[unitCode].members.push({ id, name: userName, ws, guest: false, channel: 'enq' });
+      ws.channel = channel || 'enq';
+      units[unitCode].members.push({ id, name: userName, ws, guest: false, channel: ws.channel });
       console.log(`${userName} rejoint ${unitName}`);
       ws.send(JSON.stringify({ type: 'joined', success: true, unitName, id }));
       sendTeamUpdate(unitCode);
@@ -112,6 +113,7 @@ wss.on('connection', (ws) => {
         const m = unit.members.find(m => m.id === id);
         if (m) m.channel = msg.channel;
       }
+      sendTeamUpdate(ws.unitCode);
     }
 
     else if (msg.type === 'voice-start') {
@@ -122,6 +124,29 @@ wss.on('connection', (ws) => {
     else if (msg.type === 'voice-stop') {
       if (!ws.unitCode) return;
       broadcast(ws.unitCode, { type: 'member-talking', id, name: ws.userName, talking: false }, id);
+    }
+
+    else if (msg.type === 'audio-chunk') {
+      if (!ws.unitCode || !msg.data || !msg.channel) return;
+      const unit = units[ws.unitCode];
+      if (!unit) return;
+      const msgStr = JSON.stringify({ type: 'audio-chunk', data: msg.data, from: id });
+      // Envoie uniquement aux membres du même canal (sauf l'émetteur)
+      unit.members.forEach(m => {
+        if (m.id !== id && m.channel === msg.channel && m.ws && m.ws.readyState === WebSocket.OPEN) {
+          m.ws.send(msgStr);
+        }
+      });
+    }
+
+    else if (msg.type === 'priority-start') {
+      if (!ws.unitCode) return;
+      broadcast(ws.unitCode, { type: 'priority-start', id, name: ws.userName }, id);
+    }
+
+    else if (msg.type === 'priority-stop') {
+      if (!ws.unitCode) return;
+      broadcast(ws.unitCode, { type: 'priority-stop', id }, id);
     }
 
     else if (msg.type === 'location') {
